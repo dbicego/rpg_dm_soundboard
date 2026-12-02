@@ -1,5 +1,5 @@
 'use strict';
-const $=id=>document.getElementById(id);const audio=new Audio();let db,scenes=[],tracks=new Map(),selected=null,active=null,url=null,token=0,busy=false,transition=false,context=null,gain=null;const sessions=new Map();const DEFAULT_FADE_MS=600;const MAX_FADE_MS=10000;let fadeOutMs=DEFAULT_FADE_MS,fadeInMs=DEFAULT_FADE_MS;let master=0.6;
+const $=id=>document.getElementById(id);const audio=new Audio();let db,scenes=[],tracks=new Map(),selected=null,active=null,url=null,token=0,busy=false,transition=false,context=null,gain=null;const sessions=new Map();const DEFAULT_FADE_MS=600;const MAX_FADE_MS=10000;let fadeOutMs=DEFAULT_FADE_MS,fadeInMs=DEFAULT_FADE_MS;let master=0.6;let cancelMetadata=null;
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 async function openDB(){const r=indexedDB.open('dm-soundboard',1);r.onupgradeneeded=()=>{r.result.createObjectStore('settings');r.result.createObjectStore('tracks',{keyPath:'id'})};return req(r)}
 function write(store,value,key){return new Promise((ok,no)=>{const t=db.transaction(store,'readwrite');t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error);key===undefined?t.objectStore(store).put(value):t.objectStore(store).put(value,key)})}
@@ -18,11 +18,30 @@ function render(){
 function initAudio(){if(!context){context=new AudioContext();gain=context.createGain();context.createMediaElementSource(audio).connect(gain);gain.connect(context.destination);gain.gain.value=0;}return context.resume()}
 function level(v){if(gain){gain.gain.cancelScheduledValues(context.currentTime);gain.gain.setValueAtTime(v,context.currentTime)}}
 function fade(v,t,duration){if(t!==token)return Promise.resolve();if(duration===0){level(v);return Promise.resolve();}const now=context.currentTime;gain.gain.cancelAndHoldAtTime?gain.gain.cancelAndHoldAtTime(now):gain.gain.setValueAtTime(gain.gain.value,now);gain.gain.linearRampToValueAtTime(v,now+duration/1000);return new Promise(resolve=>setTimeout(resolve,duration))}
-function unload(){audio.pause();audio.removeAttribute('src');audio.load();if(url)URL.revokeObjectURL(url);url=null;}
+function unload(){if(cancelMetadata)cancelMetadata();audio.pause();audio.removeAttribute('src');audio.load();if(url)URL.revokeObjectURL(url);url=null;}
 function stop(message='Ready'){token++;transition=false;level(0);active=null;sessions.clear();unload();status(message);render()}
 function makeQueue(s){const q=[...s.tracks];if(s.mode==='random')for(let i=q.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[q[i],q[j]]=[q[j],q[i]]}return q}
 function describe(){const st=sessions.get(active),s=current(),f=st&&tracks.get(st.queue[st.pos]);if(s&&f)status(s.name+' · '+f.name+' ('+(st.pos+1)+'/'+st.queue.length+')'+(audio.paused?' · Paused':''))}
-async function loadTrack(st,t){unload();const f=tracks.get(st.queue[st.pos]);if(!f)throw Error('Track unavailable');url=URL.createObjectURL(f.blob);audio.src=url;if(st.time>0){await new Promise((resolve,reject)=>{const done=()=>{cleanup();resolve()},fail=()=>{cleanup();reject(Error('Cannot load track'))},cleanup=()=>{audio.removeEventListener('loadedmetadata',done);audio.removeEventListener('error',fail);audio.removeEventListener('emptied',fail)};audio.addEventListener('loadedmetadata',done);audio.addEventListener('error',fail);audio.addEventListener('emptied',fail);if(audio.readyState>=1)done()});if(t!==token)return;audio.currentTime=Math.min(st.time,audio.duration||st.time)}if(t!==token)return;await audio.play()}
+async function loadTrack(st,t){
+ unload();const f=tracks.get(st.queue[st.pos]);if(!f)throw Error('Track unavailable');
+ const source=URL.createObjectURL(f.blob);url=source;audio.src=source;
+ if(st.time>0){
+  await new Promise((resolve,reject)=>{
+   let timer;
+   const cleanup=()=>{clearTimeout(timer);audio.removeEventListener('loadedmetadata',done);audio.removeEventListener('error',fail);cancelMetadata=null};
+   const cancel=()=>{cleanup();resolve()};
+   const done=()=>{if(t!==token||url!==source)return cancel();if(audio.readyState<1||audio.currentSrc!==source)return;cleanup();resolve()};
+   const fail=()=>{if(t!==token||url!==source)return cancel();if(!audio.error)return;cleanup();reject(Error('Cannot load track (media error '+audio.error.code+')'))};
+   cancelMetadata=cancel;audio.addEventListener('loadedmetadata',done);audio.addEventListener('error',fail);
+   // An emptied event is expected when replacing the previous source.
+   timer=setTimeout(()=>{cleanup();reject(Error('Timed out loading track metadata'))},15000);
+   done();
+  });
+  if(t!==token)return;
+  audio.currentTime=Math.min(st.time,Number.isFinite(audio.duration)?audio.duration:st.time);
+ }
+ if(t!==token)return;await audio.play();
+}
 async function toggle(s){if(transition)return;const t=++token;transition=true;render();try{await initAudio();if(t!==token)return;
  if(active===s.id&&!audio.paused){await fade(0,t,fadeOutMs);if(t!==token)return;audio.pause();sessions.get(active).time=audio.currentTime;describe();return}
  if(active!==s.id){if(active){if(!audio.paused){await fade(0,t,fadeOutMs);if(t!==token)return;audio.pause()}sessions.get(active).time=audio.currentTime}active=s.id;if(!sessions.has(s.id))sessions.set(s.id,{queue:makeQueue(s),pos:0,time:0});level(0);await loadTrack(sessions.get(active),t)}else{level(0);await audio.play()}

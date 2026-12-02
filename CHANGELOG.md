@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.2
+- Fixed scene resume failing on normal media emptied events during source changes.
+- Cancel pending metadata loads on Stop and report actual media errors or metadata timeouts.
+
 ## v0.2.1
 - Independent, persistent global fade-out and fade-in duration settings.
 - Improved spacing of the local audio file picker.

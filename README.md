@@ -1,4 +1,4 @@
-# DM Soundboard v0.2.1
+# DM Soundboard v0.2.2
 
 Windows: extract the ZIP archive, install Python 3 if necessary, and run Run_Windows.bat. If the browser opens before the server is ready, refresh the page. Alternatively, run `python -m http.server 8765 --bind 127.0.0.1` in the project directory and open http://localhost:8765/. Do not open index.html directly.
 
