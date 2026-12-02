@@ -1,1 +1,27 @@
+# Old releases
 old_zip/
+*.zip
+*.7z
+
+# Audio files
+*.[mM][pP]3
+*.[wW][aA][vV]
+*.[oO][gG][gG]
+*.[mM]4[aA]
+*.[fF][lL][aA][cC]
+*.[aA][aA][cC]
+*.[oO][pP][uU][sS]
+*.[wW][mM][aA]
+*.[aA][iI][fF][fF]
+
+# Operating system files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Temporary files
+__pycache__/
+*.pyc
+*.log
+*.tmp
+*.bak
