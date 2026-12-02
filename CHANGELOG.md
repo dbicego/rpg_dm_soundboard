@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.1
+- Independent, persistent global fade-out and fade-in duration settings.
+- Improved spacing of the local audio file picker.
+
 ## v0.2
 - Per-scene pause/resume and playlist position retention.
 - Sequential fade-out and fade-in on scene switches.
